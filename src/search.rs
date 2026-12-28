@@ -28,6 +28,10 @@ const NO_MOVE: Move = Move(0);
 const HISTORY_MAX: i32 = 16_384;
 /// Look at the clock once per this many nodes, since asking the time is slow.
 const NODES_PER_CHECK: u64 = 2048;
+/// How many captures in a row quiescence may follow freely. After that it only
+/// recaptures on the same square. A good evaluation rarely gets this far, but one
+/// that has not learned anything yet would otherwise follow millions of them.
+const FREE_CAPTURES: usize = 4;
 /// Kept back on every move for the delay between us and the clock.
 const OVERHEAD: Duration = Duration::from_millis(50);
 
@@ -288,7 +292,7 @@ impl Searcher {
             depth += 1;
         }
         if depth <= 0 {
-            return self.quiesce(board, ply, alpha, beta, in_check);
+            return self.quiesce(board, ply, alpha, beta, in_check, 0, 0);
         }
         if self.should_stop() {
             return 0;
@@ -442,6 +446,10 @@ impl Searcher {
     /// *Quiescence*: stopping in the middle of an exchange would count a queen as
     /// won just before it is recaptured, so keep going through captures until the
     /// position is calm enough for the evaluation to be trusted.
+    ///
+    /// `followed` counts the moves since quiescence began, and `last` is the square
+    /// the latest of them went to.
+    #[allow(clippy::too_many_arguments)]
     fn quiesce(
         &mut self,
         board: &Board,
@@ -449,6 +457,8 @@ impl Searcher {
         mut alpha: i32,
         beta: i32,
         in_check: bool,
+        followed: usize,
+        last: Square,
     ) -> i32 {
         if self.should_stop() {
             return 0;
@@ -478,7 +488,7 @@ impl Searcher {
         for i in 0..moves.len() {
             let m = pick_next(&mut moves, &mut scores, i);
             if !in_check {
-                if is_quiet(m) {
+                if is_quiet(m) || followed >= FREE_CAPTURES && m.to() != last {
                     continue;
                 }
                 // Skip captures that leave us behind even if the piece is free.
@@ -487,7 +497,9 @@ impl Searcher {
                 }
             }
             let after = board.make_move(m);
-            let score = -self.quiesce(&after, ply + 1, -beta, -alpha, after.in_check());
+            let score = -self.quiesce(
+                &after, ply + 1, -beta, -alpha, after.in_check(), followed + 1, m.to(),
+            );
             if self.stopped {
                 return 0;
             }
