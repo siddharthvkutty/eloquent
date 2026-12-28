@@ -7,6 +7,7 @@ pub mod game;
 mod magics;
 pub mod movegen;
 pub mod perft;
+pub mod search;
 pub mod types;
 mod zobrist;
 
