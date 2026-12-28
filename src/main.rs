@@ -5,12 +5,15 @@ use eloquent::board::START_FEN;
 use eloquent::nnue::Network;
 use eloquent::perft::divide;
 use eloquent::search::{uci_score, Limits, Searcher};
-use eloquent::{selfplay, uci, Board, Color, Game};
+use eloquent::{promotion, selfplay, uci, Board, Color, Game};
 
 const USAGE: &str = "usage: eloquent                      (UCI mode, for chess programs)
        eloquent play [white|black]   (play in the terminal)
        eloquent newnet <net> <seed>  (a network with random weights)
        eloquent selfplay <net> <file> <positions> [threads]
+       eloquent match <new net> <old net> [threads]
+                                     (exit code 0: promoted, 2: rejected;
+                                      gen0 stands for the hand-written evaluation)
        eloquent show [fen]
        eloquent perft <depth> [fen]";
 
@@ -43,12 +46,19 @@ fn run(args: &[String]) -> Result<(), String> {
                 return Err(USAGE.into());
             };
             let target = args.get(3).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
-            let threads = match args.get(4) {
-                Some(n) => n.parse().ok().filter(|&n| n > 0).ok_or(USAGE)?,
-                // Leave the rest of the computer to whoever is using it.
-                None => 3,
+            selfplay::run(Network::load(net)?, path, target, threads(args.get(4))?)?;
+        }
+        Some("match") => {
+            let (Some(new), Some(old)) = (args.get(1), args.get(2)) else {
+                return Err(USAGE.into());
             };
-            selfplay::run(Network::load(net)?, path, target, threads)?;
+            let load = |name: &String| match name.as_str() {
+                "gen0" => Ok(None),
+                path => Network::load(path).map(Some),
+            };
+            if !promotion::run(load(new)?, load(old)?, threads(args.get(3))?) {
+                std::process::exit(2);
+            }
         }
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {
@@ -66,6 +76,14 @@ fn run(args: &[String]) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     }
     Ok(())
+}
+
+fn threads(arg: Option<&String>) -> Result<usize, String> {
+    match arg {
+        Some(n) => n.parse().ok().filter(|&n| n > 0).ok_or(USAGE.into()),
+        // Leave the rest of the computer to whoever is using it.
+        None => Ok(3),
+    }
 }
 
 /// Accepts a FEN as one quoted argument or several; none means the start position.

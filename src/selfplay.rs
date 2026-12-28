@@ -40,8 +40,9 @@ pub const RECORD: usize = 32;
 
 /// Thinking per move. Small, because many quick games teach more than a few
 /// careful ones.
-const NODES: u64 = 5_000;
-const HASH_MB: usize = 8;
+pub(crate) const LIMITS: Limits =
+    Limits { depth: None, nodes: Some(5_000), soft: None, hard: None };
+pub(crate) const HASH_MB: usize = 8;
 /// Random moves at the start. The engine always plays the same way, so without
 /// them every game would be identical.
 const RANDOM_PLIES: u64 = 8;
@@ -52,12 +53,11 @@ pub fn play_game(searcher: &mut Searcher, seed: u64) -> (Vec<[u8; RECORD]>, u8) 
     searcher.clear();
     let mut game = random_opening(seed);
     let mut records = Vec::new();
-    let limits = Limits { nodes: Some(NODES), ..Limits::default() };
     let outcome = loop {
         if let Some(outcome) = game.outcome() {
             break outcome;
         }
-        let report = searcher.search(&game, limits);
+        let report = searcher.search(&game, LIMITS);
         let best = report.best.expect("the game is not over");
         // Only keep calm positions. In check or in the middle of a trade, the
         // score hangs on the next move, which is the search's job to work out.
@@ -68,12 +68,7 @@ pub fn play_game(searcher: &mut Searcher, seed: u64) -> (Vec<[u8; RECORD]>, u8) 
         game.play(best);
     };
 
-    // The side to move at the end is the one that was mated.
-    let white = match (outcome, game.board.side()) {
-        (Outcome::Checkmate, Color::White) => 0,
-        (Outcome::Checkmate, Color::Black) => 2,
-        _ => 1,
-    };
+    let white = white_result(outcome, game.board.side());
     let finished = records.into_iter().map(|(side, mut record)| {
         record[26] = if side == Color::White { white } else { 2 - white };
         record
@@ -81,7 +76,23 @@ pub fn play_game(searcher: &mut Searcher, seed: u64) -> (Vec<[u8; RECORD]>, u8) 
     (finished.collect(), white)
 }
 
-fn random_opening(mut seed: u64) -> Game {
+/// White's result: 0 loss, 1 draw, 2 win. In a checkmate, the side to move at the
+/// end is the one that was mated.
+pub(crate) fn white_result(outcome: Outcome, side: Color) -> u8 {
+    match (outcome, side) {
+        (Outcome::Checkmate, Color::White) => 0,
+        (Outcome::Checkmate, Color::Black) => 2,
+        _ => 1,
+    }
+}
+
+/// The standard library's randomly seeded hasher is a source of random numbers
+/// that needs no extra crate.
+pub(crate) fn random_seed() -> u64 {
+    RandomState::new().build_hasher().finish()
+}
+
+pub(crate) fn random_opening(mut seed: u64) -> Game {
     let mut random = || {
         seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
         splitmix(seed)
@@ -155,10 +166,8 @@ pub fn run(network: Network, path: &str, target: u64, threads: usize) -> Result<
         thread::spawn(move || {
             let mut searcher = Searcher::new(HASH_MB);
             searcher.set_network(Some(network));
-            // The standard library's randomly seeded hasher is a source of
-            // random numbers that needs no extra crate.
             // Sending fails once the main thread has enough and stops listening.
-            while sender.send(play_game(&mut searcher, RandomState::new().build_hasher().finish())).is_ok() {}
+            while sender.send(play_game(&mut searcher, random_seed())).is_ok() {}
         });
     }
     drop(sender);
