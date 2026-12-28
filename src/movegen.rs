@@ -8,7 +8,7 @@
 //! * A pinned piece may only move along the line between its king and the pinner.
 //! * In double check, only the king can move.
 
-use std::ops::Deref;
+use std::ops::{Deref, DerefMut};
 
 use crate::attacks;
 use crate::board::{Board, BK, BQ, WK, WQ};
@@ -60,6 +60,14 @@ impl Deref for MoveList {
     #[inline(always)]
     fn deref(&self) -> &[Move] {
         &self.moves[..self.len]
+    }
+}
+
+/// Lets search reorder the moves in place.
+impl DerefMut for MoveList {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut [Move] {
+        &mut self.moves[..self.len]
     }
 }
 

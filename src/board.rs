@@ -194,6 +194,36 @@ impl Board {
         b
     }
 
+    /// Passes the turn. Illegal in chess, but search uses it to ask "am I so far
+    /// ahead that I could skip a move?". Must not be called while in check.
+    pub fn make_null(&self) -> Board {
+        let mut b = *self;
+        if let Some(ep) = b.ep.take() {
+            b.hash ^= KEYS.ep_file[ep as usize % 8];
+        }
+        // Stops repetition checks from looking back past the pass.
+        b.halfmove = 0;
+        b.side = b.side.flip();
+        b.hash ^= KEYS.black_to_move;
+        b
+    }
+
+    /// Whether `color` has anything besides pawns and the king.
+    #[inline]
+    pub fn has_pieces(&self, color: Color) -> bool {
+        self.color(color)
+            & !(self.pieces[Piece::Pawn as usize] | self.pieces[Piece::King as usize])
+            != 0
+    }
+
+    /// Bare kings, or one lone knight or bishop: nobody can ever be mated.
+    #[inline]
+    pub fn insufficient_material(&self) -> bool {
+        let minors = self.pieces[Piece::Knight as usize] | self.pieces[Piece::Bishop as usize];
+        let kings = self.pieces[Piece::King as usize];
+        self.occupied() == minors | kings && minors.count_ones() <= 1
+    }
+
     /// Records an en passant square if `capturer` has a pawn that attacks it.
     fn set_ep(&mut self, ep: Square, capturer: Color) {
         if attacks::pawn(capturer.flip(), ep) & self.pieces(capturer, Piece::Pawn) != 0 {
