@@ -2,6 +2,7 @@
 
 pub mod attacks;
 pub mod board;
+pub mod game;
 mod magics;
 pub mod movegen;
 pub mod perft;
@@ -9,5 +10,6 @@ pub mod types;
 mod zobrist;
 
 pub use board::Board;
+pub use game::Game;
 pub use movegen::MoveList;
 pub use types::{Color, Move, Piece, Square};
