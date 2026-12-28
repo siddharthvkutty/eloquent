@@ -113,6 +113,24 @@ pub fn play_pair(new: &mut Searcher, old: &mut Searcher, seed: u64) -> usize {
 /// Runs the match and returns whether `new` should replace `old`. None stands for
 /// the hand-written evaluation, Gen 0.
 pub fn run(new: Option<Network>, old: Option<Network>, threads: usize) -> bool {
+    let promoted = play(new, old, threads, Tally::verdict);
+    println!("{}", if promoted { "PROMOTED" } else { "REJECTED" });
+    promoted
+}
+
+/// Plays a fixed number of games instead. There is no verdict, but the Elo is a
+/// fair estimate because the result does not decide when to stop.
+pub fn measure(new: Option<Network>, old: Option<Network>, games: u64, threads: usize) {
+    play(new, old, threads, |tally| (tally.pairs() * 2 >= games).then_some(()));
+}
+
+/// Plays pairs of games until `finished` returns something.
+fn play<T>(
+    new: Option<Network>,
+    old: Option<Network>,
+    threads: usize,
+    finished: impl Fn(&Tally) -> Option<T>,
+) -> T {
     let networks = [new, old].map(|n| n.map(Arc::new));
     let (sender, receiver) = mpsc::channel();
     for _ in 0..threads {
@@ -133,7 +151,7 @@ pub fn run(new: Option<Network>, old: Option<Network>, threads: usize) -> bool {
     let mut last_print = Instant::now();
     for points in receiver {
         tally.0[points] += 1;
-        let verdict = tally.verdict();
+        let verdict = finished(&tally);
         if verdict.is_some() || last_print.elapsed() > Duration::from_secs(10) {
             last_print = Instant::now();
             let (elo, low, high) = tally.elo();
@@ -145,9 +163,8 @@ pub fn run(new: Option<Network>, old: Option<Network>, threads: usize) -> bool {
                 tally.evidence(),
             );
         }
-        if let Some(promoted) = verdict {
-            println!("{}", if promoted { "PROMOTED" } else { "REJECTED" });
-            return promoted;
+        if let Some(verdict) = verdict {
+            return verdict;
         }
     }
     unreachable!("the players only stop after the verdict")

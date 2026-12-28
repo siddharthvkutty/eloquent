@@ -11,6 +11,7 @@ const USAGE: &str = "usage: eloquent                      (UCI mode, for chess p
        eloquent play [white|black]   (play in the terminal)
        eloquent newnet <net> <seed>  (a network with random weights)
        eloquent selfplay <net> <file> <positions> [threads]
+       eloquent measure <net> <other net> <games> [threads]
        eloquent match <new net> <old net> [threads]
                                      (exit code 0: promoted, 2: rejected;
                                       gen0 stands for the hand-written evaluation)
@@ -52,13 +53,16 @@ fn run(args: &[String]) -> Result<(), String> {
             let (Some(new), Some(old)) = (args.get(1), args.get(2)) else {
                 return Err(USAGE.into());
             };
-            let load = |name: &String| match name.as_str() {
-                "gen0" => Ok(None),
-                path => Network::load(path).map(Some),
-            };
-            if !promotion::run(load(new)?, load(old)?, threads(args.get(3))?) {
+            if !promotion::run(player(new)?, player(old)?, threads(args.get(3))?) {
                 std::process::exit(2);
             }
+        }
+        Some("measure") => {
+            let (Some(new), Some(old)) = (args.get(1), args.get(2)) else {
+                return Err(USAGE.into());
+            };
+            let games = args.get(3).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
+            promotion::measure(player(new)?, player(old)?, games, threads(args.get(4))?);
         }
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {
@@ -76,6 +80,14 @@ fn run(args: &[String]) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     }
     Ok(())
+}
+
+/// A network file, or None for `gen0`, the hand-written evaluation.
+fn player(name: &str) -> Result<Option<Network>, String> {
+    match name {
+        "gen0" => Ok(None),
+        path => Network::load(path).map(Some),
+    }
 }
 
 fn threads(arg: Option<&String>) -> Result<usize, String> {
