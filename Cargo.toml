@@ -1,0 +1,17 @@
+[package]
+name = "eloquent"
+version = "0.1.0"
+edition = "2021"
+description = "A chess engine that learns from its own games"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# Perft tests visit millions of positions, so optimise them too.
+[profile.test]
+opt-level = 3
