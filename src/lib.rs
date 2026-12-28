@@ -9,6 +9,7 @@ pub mod movegen;
 pub mod perft;
 pub mod search;
 pub mod types;
+pub mod uci;
 mod zobrist;
 
 pub use board::Board;

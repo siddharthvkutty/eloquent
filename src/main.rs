@@ -2,9 +2,10 @@ use std::time::Instant;
 
 use eloquent::board::START_FEN;
 use eloquent::perft::divide;
-use eloquent::Board;
+use eloquent::{uci, Board};
 
-const USAGE: &str = "usage: eloquent show [fen]
+const USAGE: &str = "usage: eloquent                      (UCI mode, for chess programs)
+       eloquent show [fen]
        eloquent perft <depth> [fen]";
 
 fn main() {
@@ -17,6 +18,7 @@ fn main() {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
+        None | Some("uci") => uci::run(),
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {
             let depth = args.get(1).and_then(|d| d.parse().ok()).filter(|&d| d > 0).ok_or(USAGE)?;
