@@ -8,6 +8,7 @@ mod magics;
 pub mod movegen;
 pub mod perft;
 pub mod search;
+pub mod selfplay;
 pub mod types;
 pub mod uci;
 mod zobrist;

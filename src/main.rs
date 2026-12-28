@@ -4,10 +4,11 @@ use std::time::{Duration, Instant};
 use eloquent::board::START_FEN;
 use eloquent::perft::divide;
 use eloquent::search::{uci_score, Limits, Searcher};
-use eloquent::{uci, Board, Color, Game};
+use eloquent::{selfplay, uci, Board, Color, Game};
 
 const USAGE: &str = "usage: eloquent                      (UCI mode, for chess programs)
        eloquent play [white|black]   (play in the terminal)
+       eloquent selfplay <file> <positions> [threads]
        eloquent show [fen]
        eloquent perft <depth> [fen]";
 
@@ -27,6 +28,16 @@ fn run(args: &[String]) -> Result<(), String> {
             Some("black") => play(Color::Black),
             _ => return Err(USAGE.into()),
         },
+        Some("selfplay") => {
+            let path = args.get(1).ok_or(USAGE)?;
+            let target = args.get(2).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
+            let threads = match args.get(3) {
+                Some(n) => n.parse().ok().filter(|&n| n > 0).ok_or(USAGE)?,
+                // Leave the rest of the computer to whoever is using it.
+                None => 3,
+            };
+            selfplay::run(path, target, threads)?;
+        }
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {
             let depth = args.get(1).and_then(|d| d.parse().ok()).filter(|&d| d > 0).ok_or(USAGE)?;
