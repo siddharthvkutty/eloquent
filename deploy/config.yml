@@ -1,0 +1,45 @@
+# lichess-bot settings for ELOquent. The token is not here and must never be:
+# install.sh keeps it in /etc/eloquent-bot.env on the server.
+url: "https://lichess.org/"
+
+engine:
+  dir: "/opt/eloquent"
+  name: "eloquent"
+  protocol: "uci"
+  ponder: false              # The engine cannot think on the opponent's time.
+  # Opening books and endgame tables stay off (the default), so every move is
+  # the engine's own.
+  uci_options:
+    Hash: 128                # MB. The server has 2 GB.
+  draw_or_resign:
+    resign_enabled: false
+    offer_draw_enabled: true
+
+abort_time: 30
+move_overhead: 1000          # ms kept back per move for network delay.
+
+challenge:
+  concurrency: 1             # One CPU core, so one game at a time.
+  accept_bot: true
+  min_base: 60               # Seconds.
+  max_base: 900
+  max_increment: 15
+  variants: [standard]
+  time_controls: [bullet, blitz, rapid]
+  modes: [casual, rated]
+
+# When nobody has challenged it for a while, challenge another bot. Lichess
+# allows 100 games a day against bots; this stays under that.
+matchmaking:
+  allow_matchmaking: true
+  challenge_variant: "standard"
+  challenge_timeout: 20      # Minutes.
+  challenge_initial_time: [180, 300]
+  challenge_increment: [2, 3]
+  opponent_rating_difference: 300
+  challenge_mode: "rated"
+  challenge_filter: "coarse" # Do not pester bots that decline.
+
+greeting:
+  hello: "Hi {opponent}, I'm ELOquent, a chess engine written from scratch in Rust. Good luck!"
+  goodbye: "Good game!"
