@@ -205,6 +205,11 @@ impl Searcher {
     }
 
     /// Scores a position without looking ahead.
+    pub fn static_score(&mut self, board: &Board) -> i32 {
+        self.evaluate(board, 0)
+    }
+
+    /// The same, reusing the work done for the previous ply.
     fn evaluate(&mut self, board: &Board, ply: usize) -> i32 {
         let Some(network) = &self.network else {
             return eval::evaluate(board);

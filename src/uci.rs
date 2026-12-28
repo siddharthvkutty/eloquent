@@ -71,6 +71,12 @@ pub fn run() {
                 searcher.clear();
                 engine = Engine::Idle(searcher);
             }
+            // Not part of the protocol: `trainer/check.py` uses it.
+            Some("eval") => {
+                let mut searcher = engine.wait(&stop);
+                println!("info string eval cp {}", searcher.static_score(&game.board));
+                engine = Engine::Idle(searcher);
+            }
             Some("setoption") => {
                 let mut searcher = engine.wait(&stop);
                 let words: Vec<&str> = words.collect();
