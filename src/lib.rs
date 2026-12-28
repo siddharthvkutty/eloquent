@@ -6,6 +6,7 @@ pub mod eval;
 pub mod game;
 mod magics;
 pub mod movegen;
+pub mod nnue;
 pub mod perft;
 pub mod search;
 pub mod selfplay;
