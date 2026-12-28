@@ -1,0 +1,22 @@
+[Unit]
+Description=ELOquent on Lichess
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=eloquent
+WorkingDirectory=/opt/eloquent/lichess-bot
+EnvironmentFile=/etc/eloquent-bot.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/eloquent/venv/bin/python lichess-bot.py --config /opt/eloquent/config.yml --disable_auto_logging
+# lichess-bot exits with success even after an error, so always restart.
+Restart=always
+RestartSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
