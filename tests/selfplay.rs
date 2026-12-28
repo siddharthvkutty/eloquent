@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use eloquent::nnue::Network;
+use eloquent::promotion::play_pair;
 use eloquent::search::Searcher;
 use eloquent::selfplay::play_game;
 
@@ -24,5 +25,19 @@ fn games_repeat_from_their_seed_and_records_make_sense() {
         }
         assert!(codes[count..].iter().all(|&c| c == 0));
         assert!(record[26] <= 2);
+    }
+}
+
+/// Swapping sides has to cancel out exactly when both players are the same.
+#[test]
+fn a_network_draws_level_with_itself() {
+    let network = Arc::new(Network::random(1));
+    let [mut a, mut b] = [(); 2].map(|_| {
+        let mut searcher = Searcher::new(8);
+        searcher.set_network(Some(network.clone()));
+        searcher
+    });
+    for seed in 1..=2 {
+        assert_eq!(play_pair(&mut a, &mut b, seed), 2);
     }
 }
