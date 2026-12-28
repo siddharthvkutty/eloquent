@@ -2,13 +2,15 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use eloquent::board::START_FEN;
+use eloquent::nnue::Network;
 use eloquent::perft::divide;
 use eloquent::search::{uci_score, Limits, Searcher};
 use eloquent::{selfplay, uci, Board, Color, Game};
 
 const USAGE: &str = "usage: eloquent                      (UCI mode, for chess programs)
        eloquent play [white|black]   (play in the terminal)
-       eloquent selfplay <file> <positions> [threads]
+       eloquent newnet <net> <seed>  (a network with random weights)
+       eloquent selfplay <net> <file> <positions> [threads]
        eloquent show [fen]
        eloquent perft <depth> [fen]";
 
@@ -28,15 +30,25 @@ fn run(args: &[String]) -> Result<(), String> {
             Some("black") => play(Color::Black),
             _ => return Err(USAGE.into()),
         },
-        Some("selfplay") => {
+        Some("newnet") => {
             let path = args.get(1).ok_or(USAGE)?;
-            let target = args.get(2).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
-            let threads = match args.get(3) {
+            let seed = args.get(2).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
+            // Refuses to replace a file, which could be a trained network.
+            std::fs::File::create_new(path)
+                .and_then(|mut file| file.write_all(&Network::random(seed).to_bytes()))
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
+        Some("selfplay") => {
+            let (Some(net), Some(path)) = (args.get(1), args.get(2)) else {
+                return Err(USAGE.into());
+            };
+            let target = args.get(3).and_then(|n| n.parse().ok()).ok_or(USAGE)?;
+            let threads = match args.get(4) {
                 Some(n) => n.parse().ok().filter(|&n| n > 0).ok_or(USAGE)?,
                 // Leave the rest of the computer to whoever is using it.
                 None => 3,
             };
-            selfplay::run(path, target, threads)?;
+            selfplay::run(Network::load(net)?, path, target, threads)?;
         }
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {

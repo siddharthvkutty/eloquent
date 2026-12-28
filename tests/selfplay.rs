@@ -1,11 +1,15 @@
 //! Checks the training data: a silent mistake here would teach the net nonsense.
 
+use std::sync::Arc;
+
+use eloquent::nnue::Network;
 use eloquent::search::Searcher;
 use eloquent::selfplay::play_game;
 
 #[test]
 fn games_repeat_from_their_seed_and_records_make_sense() {
     let mut searcher = Searcher::new(8);
+    searcher.set_network(Some(Arc::new(Network::random(1))));
     let (first, _) = play_game(&mut searcher, 1);
     let (other, _) = play_game(&mut searcher, 2);
     assert_ne!(first, other);

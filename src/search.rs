@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::eval::{evaluate, VALUE};
+use crate::eval::{self, VALUE};
+use crate::nnue::{Accumulator, Network};
 use crate::types::*;
 use crate::{Board, Game, MoveList};
 
@@ -136,6 +137,10 @@ pub struct Searcher {
     /// Print a UCI `info` line after each iteration.
     pub verbose: bool,
     table: Table,
+    /// Judges positions. Without one, the hand-written evaluation does.
+    network: Option<Arc<Network>>,
+    /// The network's working for each ply of the current line.
+    accumulators: Vec<Accumulator>,
     /// Two quiet moves per ply that recently refuted a line.
     killers: [[Move; 2]; MAX_PLY],
     /// How often each quiet move has worked: [side][from][to].
@@ -168,6 +173,8 @@ impl Searcher {
             stop: Arc::default(),
             verbose: false,
             table: Table::new(megabytes),
+            network: None,
+            accumulators: Vec::new(),
             killers: [[NO_MOVE; 2]; MAX_PLY],
             history: Box::new([[[0; 64]; 64]; 2]),
             reductions,
@@ -187,6 +194,37 @@ impl Searcher {
         // Free the old table first so both are never held at once.
         self.table = Table(Vec::new());
         self.table = Table::new(megabytes);
+    }
+
+    /// Switches between the learned evaluation and the hand-written one (None).
+    pub fn set_network(&mut self, network: Option<Arc<Network>>) {
+        self.accumulators = network.iter().flat_map(|n| vec![n.empty(); MAX_PLY]).collect();
+        self.network = network;
+        // Scores from the old evaluation mean nothing to the new one.
+        self.clear();
+    }
+
+    /// Scores a position without looking ahead.
+    fn evaluate(&mut self, board: &Board, ply: usize) -> i32 {
+        let Some(network) = &self.network else {
+            return eval::evaluate(board);
+        };
+        // Start from the position one move earlier, which differs least. If that
+        // one was skipped it holds an older position, which works just as well.
+        if ply > 0 {
+            let (earlier, rest) = self.accumulators.split_at_mut(ply);
+            rest[0].clone_from(&earlier[ply - 1]);
+        }
+        let acc = &mut self.accumulators[ply];
+        network.update(acc, board);
+        let score = network.evaluate(acc, board.side());
+        // In test builds, check the shortcut against the long way round.
+        if cfg!(debug_assertions) && self.nodes % 16 == 0 {
+            let mut fresh = network.empty();
+            network.update(&mut fresh, board);
+            assert_eq!(score, network.evaluate(&fresh, board.side()));
+        }
+        score
     }
 
     /// Forgets everything, for the start of a new game.
@@ -298,7 +336,7 @@ impl Searcher {
             return 0;
         }
         if ply >= MAX_PLY - 1 {
-            return evaluate(board);
+            return self.evaluate(board, ply);
         }
         self.nodes += 1;
 
@@ -320,7 +358,7 @@ impl Searcher {
         }
         let table_move = if ply == 0 { self.best } else { entry.map_or(NO_MOVE, |e| e.mv) };
 
-        let static_score = if in_check { -INFINITE } else { evaluate(board) };
+        let static_score = if in_check { -INFINITE } else { self.evaluate(board, ply) };
         let quiet_node = !on_best_line && !in_check && beta.abs() < MATE_FOUND;
         if quiet_node {
             // *Reverse futility*: so far ahead that the few plies left are
@@ -465,13 +503,13 @@ impl Searcher {
         }
         self.nodes += 1;
         if ply >= MAX_PLY - 1 {
-            return evaluate(board);
+            return self.evaluate(board, ply);
         }
 
         // Captures are optional, so the score is at least that of standing still.
         // In check there is no such option, and every escape must be tried.
         let mut best_score = -MATE + ply as i32;
-        let standing = if in_check { -INFINITE } else { evaluate(board) };
+        let standing = if in_check { -INFINITE } else { self.evaluate(board, ply) };
         if !in_check {
             best_score = standing;
             if best_score >= beta {

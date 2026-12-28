@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use crate::nnue::Network;
 use crate::search::{Limits, Searcher};
 use crate::{Board, Color, Game};
 
@@ -52,6 +53,7 @@ pub fn run() {
                 println!("id name ELOquent {}", env!("CARGO_PKG_VERSION"));
                 println!("id author Siddharth Kutty");
                 println!("option name Hash type spin default {DEFAULT_HASH_MB} min 1 max {MAX_HASH_MB}");
+                println!("option name EvalFile type string default <empty>");
                 println!("uciok");
             }
             Some("isready") => println!("readyok"),
@@ -70,14 +72,12 @@ pub fn run() {
                 engine = Engine::Idle(searcher);
             }
             Some("setoption") => {
+                let mut searcher = engine.wait(&stop);
                 let words: Vec<&str> = words.collect();
-                if let ["name", name, "value", value] = words[..] {
-                    if let (true, Ok(mb)) = (name.eq_ignore_ascii_case("hash"), value.parse::<usize>()) {
-                        let mut searcher = engine.wait(&stop);
-                        searcher.set_hash(mb.clamp(1, MAX_HASH_MB));
-                        engine = Engine::Idle(searcher);
-                    }
+                if let Err(e) = set_option(&mut searcher, &words) {
+                    println!("info string {e}");
                 }
+                engine = Engine::Idle(searcher);
             }
             Some("go") => {
                 let (limits, infinite) = parse_go(words, game.board.side());
@@ -90,6 +90,25 @@ pub fn run() {
         }
     }
     engine.wait(&stop);
+}
+
+/// `name <name> value <value>`
+fn set_option(searcher: &mut Searcher, words: &[&str]) -> Result<(), String> {
+    let ["name", name, "value", value @ ..] = words else {
+        return Ok(());
+    };
+    // A file name may contain spaces.
+    let value = value.join(" ");
+    match name.to_ascii_lowercase().as_str() {
+        "hash" => {
+            let megabytes: usize = value.parse().map_err(|_| format!("bad hash size {value:?}"))?;
+            searcher.set_hash(megabytes.clamp(1, MAX_HASH_MB));
+        }
+        "evalfile" if value.is_empty() || value == "<empty>" => searcher.set_network(None),
+        "evalfile" => searcher.set_network(Some(Arc::new(Network::load(&value)?))),
+        _ => {}
+    }
+    Ok(())
 }
 
 fn start(mut searcher: Box<Searcher>, game: Game, limits: Limits, infinite: bool) -> Engine {

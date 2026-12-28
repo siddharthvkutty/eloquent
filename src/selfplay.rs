@@ -4,6 +4,9 @@
 //! game. Games are always played to the end, so the result comes from the rules
 //! of chess and not from anybody's opinion of the position.
 //!
+//! The games are always played by a network, never by the hand-written evaluation:
+//! a network trained on that one's games would be copying it, not teaching itself.
+//!
 //! The file is a plain list of 32-byte records, little-endian, seen from the side
 //! to move: "us" is whoever moves next, and Black's positions are turned upside
 //! down so that our pawns always move up the board.
@@ -22,11 +25,12 @@
 use std::fs::OpenOptions;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::Write;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::game::Outcome;
+use crate::nnue::Network;
 use crate::search::{Limits, Searcher, MATE_FOUND};
 use crate::types::pop_lsb;
 use crate::zobrist::splitmix;
@@ -124,11 +128,11 @@ fn encode(game: &Game, score: i16) -> [u8; RECORD] {
     record
 }
 
-/// Plays games on `threads` threads until the file holds `target` positions.
+/// Plays games with `network` on `threads` threads until the file holds `target` positions.
 ///
 /// Safe to stop at any time: whole games are added as they finish, and running
 /// the same command again carries on from what is already there.
-pub fn run(path: &str, target: u64, threads: usize) -> Result<(), String> {
+pub fn run(network: Network, path: &str, target: u64, threads: usize) -> Result<(), String> {
     let fail = |e: std::io::Error| format!("{path}: {e}");
     let mut file = OpenOptions::new().create(true).append(true).open(path).map_err(fail)?;
     file.try_lock().map_err(|_| format!("{path} is in use by another self-play run"))?;
@@ -144,11 +148,13 @@ pub fn run(path: &str, target: u64, threads: usize) -> Result<(), String> {
         return Ok(());
     }
 
+    let network = Arc::new(network);
     let (sender, receiver) = mpsc::channel();
     for _ in 0..threads {
-        let sender = sender.clone();
+        let (sender, network) = (sender.clone(), network.clone());
         thread::spawn(move || {
             let mut searcher = Searcher::new(HASH_MB);
+            searcher.set_network(Some(network));
             // The standard library's randomly seeded hasher is a source of
             // random numbers that needs no extra crate.
             // Sending fails once the main thread has enough and stops listening.
