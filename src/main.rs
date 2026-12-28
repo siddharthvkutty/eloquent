@@ -1,10 +1,13 @@
-use std::time::Instant;
+use std::io::Write;
+use std::time::{Duration, Instant};
 
 use eloquent::board::START_FEN;
 use eloquent::perft::divide;
-use eloquent::{uci, Board};
+use eloquent::search::{uci_score, Limits, Searcher};
+use eloquent::{uci, Board, Color, Game};
 
 const USAGE: &str = "usage: eloquent                      (UCI mode, for chess programs)
+       eloquent play [white|black]   (play in the terminal)
        eloquent show [fen]
        eloquent perft <depth> [fen]";
 
@@ -19,6 +22,11 @@ fn main() {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None | Some("uci") => uci::run(),
+        Some("play") => match args.get(1).map(String::as_str) {
+            None | Some("white") => play(Color::White),
+            Some("black") => play(Color::Black),
+            _ => return Err(USAGE.into()),
+        },
         Some("show") => print!("{}", board_from(&args[1..])?),
         Some("perft") => {
             let depth = args.get(1).and_then(|d| d.parse().ok()).filter(|&d| d > 0).ok_or(USAGE)?;
@@ -43,5 +51,36 @@ fn board_from(args: &[String]) -> Result<Board, String> {
         Board::from_fen(START_FEN)
     } else {
         Board::from_fen(&args.join(" "))
+    }
+}
+
+/// A game against the engine, which thinks for one second per move.
+fn play(human: Color) {
+    let mut game = Game::new(Board::start());
+    let mut searcher = Searcher::new(64);
+    println!("Type moves like e2e4 or e7e8q. Type quit to stop.");
+    loop {
+        println!("\n{}", game.board);
+        if let Some(outcome) = game.outcome() {
+            println!("Game over: {outcome:?}");
+            return;
+        }
+        if game.board.side() == human {
+            print!("your move: ");
+            std::io::stdout().flush().ok();
+            let mut line = String::new();
+            if !matches!(std::io::stdin().read_line(&mut line), Ok(1..)) || line.trim() == "quit" {
+                return;
+            }
+            match game.board.parse_move(line.trim()) {
+                Some(m) => game.play(m),
+                None => println!("Not a legal move here."),
+            }
+        } else {
+            let report = searcher.search(&game, Limits::move_time(Duration::from_secs(1)));
+            let m = report.best.expect("the game is not over");
+            println!("ELOquent plays {m} (depth {}, {})", report.depth, uci_score(report.score));
+            game.play(m);
+        }
     }
 }
