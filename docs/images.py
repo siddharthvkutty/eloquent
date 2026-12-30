@@ -119,7 +119,8 @@ def game(white, black):
 
 
 def draw_game(nets):
-    (new, new_name), (old, old_name) = nets[-1], nets[-2]
+    # Without a network the engine uses its hand-written evaluation.
+    (new, new_name), (old, old_name) = nets[-1], ("", "Gen 0 (hand-written)")
     board, moves, scores, ending = game(new, old)
     print(f"{new_name} (White) against {old_name}: {ending} after {len(moves)} half-moves:", *moves)
     squares = ""
@@ -148,7 +149,7 @@ def draw_game(nets):
   overflow: hidden; font: 50px/72px 'Noto Sans Symbols 2'; text-align: center }}
   .body {{ display: flex; gap: 32px }}</style>
 <div class="board">{squares}</div>
-<div><p class="o">♞ ELOquent against its younger self</p><br>
+<div><p class="o">♞ Learned against hand-written</p><br>
 <p><span class="m">White</span>  <b>{new_name}</b></p>
 <p><span class="m">Black</span>  <b>{old_name}</b></p><br>
 <p class="l">{result}</p><br>
@@ -227,14 +228,14 @@ def draw_loop():
     lines = [line for line in output.splitlines() if line.strip()]
     print(*lines, sep="\n")
     text = ""
-    for line in lines[-14:]:
+    for line in lines[-20:]:
         line = html.escape(line)
         line = re.sub(r"^(===.*)", r'<span class="o">\1</span>', line)
         line = re.sub(r"(PROMOTED)", r'<span class="l">\1</span>', line)
         line = re.sub(r"^(    .*)", r'<span class="m">\1</span>', line)
         text += line + "\n"
     picture("loop.png", "terminal", '<pre><span class="o">❯</span> .venv/bin/python trainer/learn.py\n'
-            f"{text}</pre>", 1130, 55 * 2 + 38 + 48 + 20 * (min(len(lines), 14) + 1) + 2)
+            f"{text}</pre>", 1130, 55 * 2 + 38 + 48 + 20 * (min(len(lines), 20) + 1) + 2)
 
 
 def main():
