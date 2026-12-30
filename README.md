@@ -3,7 +3,7 @@
 <p align="center">A chess engine that teaches itself.<br>It starts out knowing only the rules, and learns from its own games.</p>
 
 <p align="center">
-  <img src="docs/game.png" alt="The final position of a game in which generation 2 of ELOquent checkmates generation 1 on move 24" width="860">
+  <img src="docs/game.png" alt="The final position of a game in which generation 6 of ELOquent checkmates generation 5 on move 45" width="860">
 </p>
 
 The name is a play on Elo, the rating system chess uses. ELOquent is written in Rust with no dependencies, and plays on Lichess as [ELOquentBot](https://lichess.org/@/ELOquentBot).
@@ -17,7 +17,7 @@ ELOquent's search is written by hand. Its evaluation is a small neural network t
 This is what it thinks each piece is worth:
 
 <p align="center">
-  <img src="docs/values.png" alt="Piece values. The random network gives every piece 0. Generation 2 gives a pawn 2.2, a knight 3.3, a bishop 3.9, a rook 6.1 and a queen 11.1" width="860">
+  <img src="docs/values.png" alt="Piece values. The random network gives every piece 0. Generation 6 gives a pawn 2.6, a knight 4.4, a bishop 5.1, a rook 8.4 and a queen 14.5" width="860">
 </p>
 
 Chess books say 1, 3, 3, 5 and 9. After two rounds of learning, ELOquent had found the same order by itself, using nothing but its own games.
@@ -30,7 +30,7 @@ Chess books say 1, 3, 3, 5 and 9. After two rounds of learning, ELOquent had fou
 4. **Repeat.**
 
 <p align="center">
-  <img src="docs/loop.png" alt="The learning loop in a terminal, showing two promoted generations and a third round in progress" width="860">
+  <img src="docs/loop.png" alt="The learning loop in a terminal, showing six promoted generations and a seventh round in progress" width="860">
 </p>
 
 ## Progress
@@ -41,6 +41,12 @@ Every new generation also plays 400 games against **Gen 0**, a version with a ha
 |---|---|---|
 | 1 | 99% or more | 1% or less |
 | 2 | 99% or more | 4% |
+| 3 | 77% | 14% |
+| 4 | 75% | 21% |
+| 5 | 65% | 30% |
+| 6 | 66% | 36% |
+
+At 50% it would be exactly as strong as Gen 0.
 
 It isn't there yet, so for now the Lichess bot plays as Gen 0. In test games against Stockfish set to a limited strength, Gen 0 scored 52% against its 2300 level and 29% against its 2600 level.
 
