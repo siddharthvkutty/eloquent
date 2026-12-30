@@ -3,7 +3,7 @@
 <p align="center">A chess engine that teaches itself.<br>It starts out knowing only the rules, and learns from its own games.</p>
 
 <p align="center">
-  <img src="docs/game.png" alt="The final position of a game in which generation 6 of ELOquent checkmates generation 5 on move 45" width="860">
+  <img src="docs/game.png" alt="The final position of a game in which generation 11 of ELOquent, with its learned evaluation, checkmates the hand-written version on move 26" width="860">
 </p>
 
 The name is a play on Elo, the rating system chess uses. ELOquent is written in Rust with no dependencies, and plays on Lichess as [ELOquentBot](https://lichess.org/@/ELOquentBot).
@@ -17,10 +17,10 @@ ELOquent's search is written by hand. Its evaluation is a small neural network t
 This is what it thinks each piece is worth:
 
 <p align="center">
-  <img src="docs/values.png" alt="Piece values. The random network gives every piece 0. Generation 6 gives a pawn 2.6, a knight 4.4, a bishop 5.1, a rook 8.4 and a queen 14.5" width="860">
+  <img src="docs/values.png" alt="Piece values. The random network gives every piece 0. Generation 11 gives a pawn 3.2, a knight 6.9, a bishop 7.9, a rook 12.7 and a queen 22.9" width="860">
 </p>
 
-Chess books say 1, 3, 3, 5 and 9. After two rounds of learning, ELOquent had found the same order by itself, using nothing but its own games.
+Chess books say 1, 3, 3, 5 and 9. After two rounds of learning, ELOquent had found the same order by itself, using nothing but its own games. Its numbers are on a bigger scale, so compare the proportions: it now rates a queen at about 7 pawns, up from 3 in generation 1.
 
 ## How it learns
 
@@ -30,12 +30,12 @@ Chess books say 1, 3, 3, 5 and 9. After two rounds of learning, ELOquent had fou
 4. **Repeat.**
 
 <p align="center">
-  <img src="docs/loop.png" alt="The learning loop in a terminal, showing six promoted generations and a seventh round in progress" width="860">
+  <img src="docs/loop.png" alt="The learning loop in a terminal, showing eleven promoted generations, the last two marked as stronger than Gen 0, and a twelfth round in progress" width="860">
 </p>
 
 ## Progress
 
-Every new generation also plays 400 games against **Gen 0**, a version with a hand-written evaluation. Beating it is the first big goal.
+Every new generation also plays 400 games against **Gen 0**, a version with a hand-written evaluation. Beating it was the first big goal, and **generation 10 was the first to clearly do it**, after about six hours of learning.
 
 | Generation | Score against the one before | Score against Gen 0 |
 |---|---|---|
@@ -45,10 +45,17 @@ Every new generation also plays 400 games against **Gen 0**, a version with a ha
 | 4 | 75% | 21% |
 | 5 | 65% | 30% |
 | 6 | 66% | 36% |
+| 7 | 77% | 45% |
+| 8 | 60% | 50% |
+| 9 | 61% | 54% |
+| 10 | 54% | 55% |
+| 11 | 53% | 57% |
 
 At 50% it would be exactly as strong as Gen 0.
 
-It isn't there yet, so for now the Lichess bot plays as Gen 0. In test games against Stockfish set to a limited strength, Gen 0 scored 52% against its 2300 level and 29% against its 2600 level.
+These games are very quick. With more time to think, generation 11 did a little better and scored 60% over 414 games. It is the network the Lichess bot plays with.
+
+For a sense of scale, in test games against Stockfish set to a limited strength, Gen 0 scored 52% against its 2300 level and 29% against its 2600 level.
 
 ## Play it
 
@@ -60,7 +67,7 @@ cd eloquent
 cargo run --release -- play
 ```
 
-Type moves like `e2e4`. For a proper board, build it with `cargo build --release` and add `target/release/eloquent` to any chess program that supports UCI engines. Both play as Gen 0 unless you set the `EvalFile` option to a trained network.
+Type moves like `e2e4`. For a proper board, build it with `cargo build --release` and add `target/release/eloquent` to any chess program that supports UCI engines. The terminal game plays as Gen 0. In a chess program, set the `EvalFile` option to the full path of [`deploy/eloquent.net`](deploy/eloquent.net) to play the learned network.
 
 ## Teach it
 
