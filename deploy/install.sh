@@ -7,7 +7,8 @@
 # To make the bundle, on the development PC:
 #   cargo build --release --target x86_64-unknown-linux-musl
 #   tar czf target/eloquent-bot.tar.gz -C target/x86_64-unknown-linux-musl/release \
-#       eloquent -C "$PWD/deploy" install.sh config.yml eloquent-bot.service
+#       eloquent -C "$PWD/deploy" eloquent.net install.sh config.yml eloquent-bot.service
+# eloquent.net is the network the bot plays with, a copy of the best one in data/.
 set -euo pipefail
 
 LICHESS_BOT_COMMIT=7992cf74482974c86be6873cb18326286cc77cea
@@ -52,13 +53,18 @@ PY
 }
 
 install_bot() {
-    for f in eloquent config.yml eloquent-bot.service; do
+    for f in eloquent eloquent.net config.yml eloquent-bot.service; do
         [[ -f $f ]] || die "$f is missing from this folder"
     done
     command -v git >/dev/null || die "git is not installed"
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "lichess-bot needs Python 3.11 or newer"
     python3 -c 'import ensurepip, venv' 2>/dev/null || die "Python's venv module is missing (Debian/Ubuntu: apt install python3-venv)"
-    grep -q "^bestmove" <(echo "go depth 5" | ./eloquent) || die "the engine does not run on this machine"
+    # The engine answers a bad network with "info string <why>" and would then play
+    # on with its hand-written evaluation, so look for that too.
+    local answer
+    answer=$(printf 'setoption name EvalFile value eloquent.net\ngo depth 5\n' | ./eloquent) || true
+    grep -q "^bestmove" <<<"$answer" || die "the engine does not run on this machine"
+    ! grep "^info string" <<<"$answer" || die "the engine cannot use eloquent.net"
 
     id eloquent &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin eloquent
     mkdir -p "$APP"
@@ -68,9 +74,10 @@ install_bot() {
     [[ -x $APP/venv/bin/pip ]] || python3 -m venv "$APP/venv"
     "$APP/venv/bin/pip" install -q -r "$APP/lichess-bot/requirements.txt"
 
-    # install replaces the file rather than writing into it, so this is safe
+    # install replaces a file rather than writing into it, so this is safe
     # while the old engine is running.
     install -m 755 eloquent "$APP/eloquent"
+    install -m 644 eloquent.net "$APP/eloquent.net"
     install -m 644 config.yml "$APP/config.yml"
     install -m 644 eloquent-bot.service "/etc/systemd/system/$SERVICE.service"
 

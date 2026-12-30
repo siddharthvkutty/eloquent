@@ -11,6 +11,7 @@ engine:
   # the engine's own.
   uci_options:
     Hash: 128                # MB. The server has 2 GB.
+    EvalFile: "/opt/eloquent/eloquent.net" # The learned network.
   draw_or_resign:
     resign_enabled: false
     offer_draw_enabled: true
