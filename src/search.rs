@@ -33,6 +33,12 @@ const NODES_PER_CHECK: u64 = 2048;
 /// recaptures on the same square. A good evaluation rarely gets this far, but one
 /// that has not learned anything yet would otherwise follow millions of them.
 const FREE_CAPTURES: usize = 4;
+/// The shortcuts below give up on lines that are behind by some margin, in
+/// centipawns set for the hand-written evaluation. The network spreads its scores
+/// wider, so its margins are this many times larger.
+// ponytail: found by matches with generation 11, where 3.2 (the size of its pawn)
+// was too much; test again if a later network's scores grow much further.
+const NETWORK_MARGIN: i32 = 2;
 /// Kept back on every move for the delay between us and the clock.
 const OVERHEAD: Duration = Duration::from_millis(50);
 
@@ -204,6 +210,12 @@ impl Searcher {
         self.clear();
     }
 
+    /// What to multiply every margin by.
+    #[inline(always)]
+    fn margin(&self) -> i32 {
+        if self.network.is_some() { NETWORK_MARGIN } else { 1 }
+    }
+
     /// Scores a position without looking ahead.
     pub fn static_score(&mut self, board: &Board) -> i32 {
         self.evaluate(board, 0)
@@ -288,7 +300,7 @@ impl Searcher {
     /// "is it between 20 and 70?" is cheaper than "what is it?". If the guess is
     /// wrong, widen the window and ask again.
     fn aspirate(&mut self, board: &Board, depth: i32, guess: i32) -> i32 {
-        let mut width = 25;
+        let mut width = 25 * self.margin();
         let (mut alpha, mut beta) = (-INFINITE, INFINITE);
         if depth >= 5 {
             (alpha, beta) = ((guess - width).max(-INFINITE), (guess + width).min(INFINITE));
@@ -368,7 +380,7 @@ impl Searcher {
         if quiet_node {
             // *Reverse futility*: so far ahead that the few plies left are
             // unlikely to lose it all.
-            if depth <= 6 && static_score - 80 * depth >= beta {
+            if depth <= 6 && static_score - 80 * depth * self.margin() >= beta {
                 return static_score;
             }
             // *Null move*: pass, and if the opponent still cannot get below beta
@@ -419,7 +431,8 @@ impl Searcher {
             let after = board.make_move(m);
             let gives_check = after.in_check();
             // *Futility*: too far behind for a quiet move to catch up.
-            if can_skip && !gives_check && depth <= 4 && static_score + 100 + 100 * depth <= alpha {
+            let margin = (100 + 100 * depth) * self.margin();
+            if can_skip && !gives_check && depth <= 4 && static_score + margin <= alpha {
                 continue;
             }
 
@@ -535,7 +548,8 @@ impl Searcher {
                     continue;
                 }
                 // Skip captures that leave us behind even if the piece is free.
-                if m.promotion().is_none() && standing + VALUE[victim(board, m)] + 200 <= alpha {
+                let margin = (VALUE[victim(board, m)] + 200) * self.margin();
+                if m.promotion().is_none() && standing + margin <= alpha {
                     continue;
                 }
             }
